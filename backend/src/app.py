@@ -47,7 +47,7 @@ async def get_task(task_id: int) -> Task:
     for task in tasks:
         if task.id == task_id:
             return task
-    raise NotFoundException(detail=f"������ � id={task_id} �� �������")
+    raise NotFoundException(detail=f"Задача с id={task_id} не найдена")
 
 
 cors_config = CORSConfig(allow_origins=settings["cors"]["allowed_origins"])
