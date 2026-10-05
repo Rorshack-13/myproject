@@ -8,3 +8,7 @@ port = 8000
 
 [cors]
 allowed_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+[auth]
+cookie_secure = false
+access_ttl_minutes = 15
