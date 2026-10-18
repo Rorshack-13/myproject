@@ -1,0 +1,22 @@
+[commands.robot-turn]
+title = "Поворот робота"
+active = true
+
+[commands.robot-turn.params.angle]
+flag = "--angle"
+type = "number"
+required = true
+
+[commands.robot-move]
+title = "Движение робота"
+active = true
+
+[commands.robot-move.params.distance]
+flag = "--distance"
+type = "number"
+required = true
+
+[commands.robot-patrol]
+title = "Обход углом"
+active = true
+steps = ["forward.sh", "turn.sh", "return.sh"]

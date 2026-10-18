@@ -1,0 +1,8 @@
+[commands.ping]
+title = "Проверка связи"
+active = true
+
+[commands.demo]
+title = "Демо: три шага"
+active = false
+steps = ["step1.sh", "step2.sh", "step3.sh"]

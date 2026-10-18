@@ -1,9 +1,9 @@
-
 from typing import Any
 
 from litestar import Request, Response, get, post
 from litestar.exceptions import NotAuthorizedException
 from litestar.security.jwt import Token
+from litestar.middleware.rate_limit import RateLimitConfig
 
 from src.application.login import (
     InvalidCredentials,
@@ -13,8 +13,9 @@ from src.application.login import (
 from src.presentation.schemas import LoginIn, UserOut
 from src.presentation.security import Principal, jwt_auth
 
+login_limit = RateLimitConfig(rate_limit=("minute", 5))
 
-@post("/auth/login", status_code=200)
+@post("/auth/login", status_code=200, middleware=[login_limit.middleware])
 async def login(
     data: LoginIn,
     login_uc: LoginUseCase,

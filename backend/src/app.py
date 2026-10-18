@@ -1,7 +1,12 @@
-import os
+import logging
+from pathlib import Path
+
+from src.application.commands import CommandRegistry, RunCommandUseCase, RunHub
+from src.infrastructure.commands_config import load_commands
+from src.infrastructure.shell_runner import ShellRunner
+from src.presentation.commands_routes import commands_status, list_commands, run_command
+
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
-from uuid import uuid4
 
 from litestar import Litestar, get, post
 from litestar.config.cors import CORSConfig
@@ -18,6 +23,8 @@ from src.infrastructure.db.engine import SessionFactory, engine
 from src.infrastructure.db.users_repo import PostgresUserRepository
 from src.presentation.auth_routes import login, logout, me
 from src.presentation.security import jwt_auth, requires_role
+
+from src.presentation.robot_routes import robot_state
 
 
 class TaskIn(Struct):
@@ -39,6 +46,23 @@ next_id = 3
 hasher = Argon2Hasher()
 only_commands = [requires_role(UserRole.COMMANDS)]
 
+logging.basicConfig(level=logging.INFO)
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = BASE_DIR / "scripts"
+
+registry = CommandRegistry(load_commands(BASE_DIR / "config" / "commands", SCRIPTS_DIR))
+run_hub = RunHub()
+run_uc = RunCommandUseCase(
+    registry,
+    ShellRunner(
+        SCRIPTS_DIR,
+        settings["commands"]["timeout_seconds"],
+        settings["commands"].get("bash_path", "bash"),
+    ),
+    run_hub,
+)
+
 
 async def provide_session() -> AsyncGenerator[AsyncSession, None]:
     async with SessionFactory() as session:
@@ -50,34 +74,6 @@ def provide_login_uc(session: AsyncSession) -> LoginUseCase:
         users=PostgresUserRepository(session),
         hasher=hasher,
     )
-
-
-async def seed_user() -> None:
-    email = os.environ.get("SEED_EMAIL")
-    password = os.environ.get("SEED_PASSWORD")
-
-    if not email or not password:
-        return
-
-    email = email.strip().lower()
-
-    async with SessionFactory() as session:
-        repo = PostgresUserRepository(session)
-
-        if await repo.get_by_email(email):
-            return
-
-        now = datetime.now(UTC)
-        user = User(
-            id=uuid4(),
-            email=email,
-            password_hash=hasher.hash(password),
-            roles=[UserRole.COMMANDS],
-            rank=UserRank.BASIC,
-            created_at=now,
-            updated_at=now,
-        )
-        await repo.add(user)
 
 
 @get("/")
@@ -123,14 +119,20 @@ app = Litestar(
         login,
         logout,
         me,
+        list_commands, 
+        run_command,
+        commands_status,
+        robot_state
     ],
     dependencies={
         "session": Provide(provide_session),
         "login_uc": Provide(provide_login_uc, sync_to_thread=False),
+        "registry": Provide(lambda: registry, sync_to_thread=False),
+        "run_hub": Provide(lambda: run_hub, sync_to_thread=False),
+        "run_uc": Provide(lambda: run_uc, sync_to_thread=False),
     },
     on_app_init=[jwt_auth.on_app_init],
-    on_startup=[seed_user],
-    on_shutdown=[engine.dispose],
+    on_shutdown=[engine.dispose, run_uc.shutdown],
     cors_config=cors_config,
     debug=settings["app"]["debug"],
 )

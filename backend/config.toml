@@ -12,3 +12,10 @@ allowed_origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 [auth]
 cookie_secure = false
 access_ttl_minutes = 15
+
+[commands]
+timeout_seconds = 300
+bash_path = "C:/Program Files/Git/bin/bash.exe"
+
+[robot]
+url = "http://127.0.0.1:9000"

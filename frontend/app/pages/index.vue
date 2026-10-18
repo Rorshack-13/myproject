@@ -8,6 +8,10 @@
     </p>
 
     <p>
+    <NuxtLink to="/commands">Команды</NuxtLink>
+    </p>
+
+    <p>
       Статус backend:
       <strong>{{ status?.status ?? 'нет связи' }}</strong>
       ({{ status?.app }})

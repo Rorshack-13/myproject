@@ -1,0 +1,4 @@
+[commands.restart-service]
+title = "Перезапуск сервиса"
+active = true
+steps = ["stop.sh", "start.sh", "check.sh"]
