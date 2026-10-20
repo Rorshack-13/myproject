@@ -49,7 +49,7 @@ class ShellRunner:
     async def run(self, script: str, args: Sequence[str]) -> None:
         path = (self._scripts_dir / script).resolve()
         if not path.is_relative_to(self._scripts_dir) or not path.is_file():
-            raise StepFailed("РЎРєСЂРёРїС‚ РЅРµ РЅР°Р№РґРµРЅ")
+            raise StepFailed("Скрипт не найден")
 
         command = (self._bash, path.relative_to(self._scripts_dir).as_posix(), *args)
 
@@ -64,8 +64,8 @@ class ShellRunner:
                 start_new_session=(os.name == "posix"),
             )
         except FileNotFoundError:
-            logger.error("bash РЅРµ РЅР°Р№РґРµРЅ РІ PATH")
-            raise StepFailed("bash РЅРµ РЅР°Р№РґРµРЅ") from None
+            logger.error("bash не найден в PATH")
+            raise StepFailed("bash не найден") from None
 
         assert proc.stderr is not None
         stderr_task = asyncio.create_task(_read_limited(proc.stderr))
@@ -78,7 +78,7 @@ class ShellRunner:
             stderr_task.cancel()
             await asyncio.gather(stderr_task, return_exceptions=True)
             logger.warning("timeout: %s", script)
-            raise StepFailed("РџСЂРµРІРµСЂРµРЅРѕ РІСЂРµРјСЏ РІС‹РїРѕР»РЅРµРЅРёСЏ") from None
+            raise StepFailed("Превышено время выполнения") from None
         except asyncio.CancelledError:
             _kill(proc)
             await proc.wait()
@@ -95,7 +95,7 @@ class ShellRunner:
 
         if proc.returncode != 0:
             message = stderr.decode("utf-8", "replace").replace("\n", " ").rstrip()
-            logger.warning("failure: %s (РєРѕРґ %s): %s", script, proc.returncode, message)
-            raise StepFailed(f"РЁР°Рі Р·Р°РІРµСЂС€РёР»СЃСЏ СЃ РєРѕРґРѕРј {proc.returncode}")
+            logger.warning("failure: %s (код %s): %s", script, proc.returncode, message)
+            raise StepFailed(f"Шаг завершился с кодом {proc.returncode}")
 
         logger.info("success: %s", script)

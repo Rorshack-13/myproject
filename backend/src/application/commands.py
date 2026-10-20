@@ -118,21 +118,20 @@ class RunCommandUseCase:
                 try:
                     await self._runner.run(script, args)
                 except StepFailed as e:
-                    logger.warning("run %s: С€Р°Рі %s: %s", run.id, script, e.reason)
+                    logger.warning("run %s: шаг %s: %s", run.id, script, e.reason)
                     run.fail(e.reason, datetime.now(UTC))
                     return
                 run.step_succeeded(index)
                 self._hub.publish(run)
             run.finish(datetime.now(UTC))
         except asyncio.CancelledError:
-            run.fail("РЎРµСЂРІРµСЂ РѕСЃС‚Р°РЅРѕРІР»РµРЅ", datetime.now(UTC))
+            run.fail("Сервер остановлен", datetime.now(UTC))
             raise
         except Exception:
-            logger.exception("run %s: РЅРµРїСЂРµРґРІРёРґРµРЅРЅР°СЏ РѕС€РёР±РєР°", run.id)
-            run.fail("Р’РЅСѓС‚СЂРµРЅРЅСЏСЏ РѕС€РёР±РєР°", datetime.now(UTC))
+            logger.exception("run %s: непредвиденная ошибка", run.id)
+            run.fail("Внутренняя ошибка", datetime.now(UTC))
         finally:
             self._hub.publish(run)
-
 
     async def shutdown(self) -> None:
         for task in list(self._tasks):

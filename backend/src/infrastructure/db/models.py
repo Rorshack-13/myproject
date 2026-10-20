@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ARRAY, Boolean, DateTime, String
+from sqlalchemy import ARRAY, Boolean, DateTime, String, JSON
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -21,7 +21,9 @@ class UserRow(Base):
         default="basic",
     )
 
-    roles: Mapped[list[str]] = mapped_column(ARRAY(String))
+    roles: Mapped[list[str]] = mapped_column(
+        ARRAY(String).with_variant(JSON(), "sqlite")
+    )
 
     is_active: Mapped[bool] = mapped_column(
         Boolean,

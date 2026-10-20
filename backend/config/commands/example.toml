@@ -6,3 +6,7 @@ active = true
 title = "Демо: три шага"
 active = true
 steps = ["step1.sh", "step2.sh", "step3.sh"]
+
+[commands.demo.params.fail]
+flag = "--fail"
+type = "boolean"

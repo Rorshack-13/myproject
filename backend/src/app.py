@@ -1,3 +1,9 @@
+import os
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from src.infrastructure.db.models import Base
+
 import logging
 from pathlib import Path
 
@@ -54,6 +60,9 @@ logging.basicConfig(level=logging.INFO)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = BASE_DIR / "scripts"
+BASH_PATH = settings["commands"].get("bash_path", "bash")
+if not Path(BASH_PATH).exists():
+    BASH_PATH = "bash"
 
 registry = CommandRegistry(load_commands(BASE_DIR / "config" / "commands", SCRIPTS_DIR))
 run_hub = RunHub()
@@ -63,7 +72,7 @@ run_uc = RunCommandUseCase(
     ShellRunner(
         SCRIPTS_DIR,
         settings["commands"]["timeout_seconds"],
-        settings["commands"].get("bash_path", "bash"),
+        BASH_PATH,
     ),
     run_hub,
 )
@@ -79,6 +88,36 @@ def provide_login_uc(session: AsyncSession) -> LoginUseCase:
         users=PostgresUserRepository(session),
         hasher=hasher,
     )
+
+async def init_db() -> None:
+    # Для SQLite таблиц ещё нет, создаём. На Postgres работает Alembic.
+    if engine.dialect.name != "sqlite":
+        return
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def seed_user() -> None:
+    email = os.environ.get("SEED_EMAIL")
+    password = os.environ.get("SEED_PASSWORD")
+    if not email or not password:
+        return
+    email = email.strip().lower()
+
+    async with SessionFactory() as session:
+        repo = PostgresUserRepository(session)
+        if await repo.get_by_email(email):
+            return
+        now = datetime.now(UTC)
+        await repo.add(User(
+            id=uuid4(),
+            email=email,
+            password_hash=hasher.hash(password),
+            roles=[UserRole.COMMANDS],
+            rank=UserRank.BASIC,
+            created_at=now,
+            updated_at=now,
+        ))
 
 
 @get("/")
@@ -140,7 +179,8 @@ app = Litestar(
         "hub": Provide(lambda: error_hub, sync_to_thread=False),
     },
     on_app_init=[jwt_auth.on_app_init],
-    on_startup=[error_hub.start],
+    on_startup=[init_db, seed_user, error_hub.start],
+    #on_startup=[error_hub.start],
     on_shutdown=[engine.dispose, run_uc.shutdown, error_hub.stop],
     cors_config=cors_config,
     debug=settings["app"]["debug"],
