@@ -95,3 +95,9 @@ docs/TZ.md
 * `.venv/`
 * `__pycache__/`
 * секреты, пароли и токены
+
+linux
+
+sudo apt update
+sudo apt install -y git curl nodejs npm
+curl -LsSf https://astral.sh/uv/install.sh | sh
