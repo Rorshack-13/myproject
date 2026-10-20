@@ -7,7 +7,10 @@ Backend на Litestar + frontend на Nuxt.
 ### Backend
 
 cd backend
-uv run --env-file .env uvicorn src.app:app --reload
+uv run --env-file .env uvicorn src.app:app
+
+sim:
+uv run uvicorn sim.robot_sim:app --host 127.0.0.1 --port 9000
 
 Backend: http://127.0.0.1:8000
 

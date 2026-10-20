@@ -1,0 +1,62 @@
+from datetime import datetime
+
+from litestar import get, websocket
+from litestar.connection import WebSocket
+from litestar.exceptions import WebSocketDisconnect
+from msgspec import Struct
+
+from src.application.errors import ErrorHub
+from src.config import settings
+from src.domain.errors import ErrorGroup
+from src.domain.users import UserRole
+from src.presentation.security import requires_role
+
+only_commands = [requires_role(UserRole.COMMANDS)]
+ALLOWED_ORIGINS = set(settings["cors"]["allowed_origins"])
+
+
+class ErrorGroupOut(Struct):
+    code: str
+    level: str
+    system: str
+    count: int
+    last_seen: datetime
+    last_message: str
+
+
+def to_out(groups: list[ErrorGroup]) -> list[ErrorGroupOut]:
+    return [
+        ErrorGroupOut(
+            code=g.code,
+            level=g.level.name.lower(),
+            system=g.system,
+            count=g.count,
+            last_seen=g.last_seen,
+            last_message=g.last_message,
+        )
+        for g in groups
+    ]
+
+
+@get("/errors", guards=only_commands)
+async def list_errors(hub: ErrorHub) -> list[ErrorGroupOut]:
+    return to_out(hub.snapshot())
+
+
+@websocket("/errors/stream", guards=only_commands)
+async def errors_stream(socket: WebSocket, hub: ErrorHub) -> None:
+    if socket.headers.get("origin") not in ALLOWED_ORIGINS:
+        await socket.close(code=1008)
+        return
+
+    await socket.accept()
+    queue = hub.subscribe()
+    try:
+        await socket.send_json(to_out(hub.snapshot()))
+        while True:
+            await queue.get()
+            await socket.send_json(to_out(hub.snapshot()))
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unsubscribe(queue)

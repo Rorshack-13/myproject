@@ -12,6 +12,10 @@
     </p>
 
     <p>
+    <NuxtLink to="/errors">Ошибки роботов</NuxtLink>
+    </p>
+
+    <p>
       Статус backend:
       <strong>{{ status?.status ?? 'нет связи' }}</strong>
       ({{ status?.app }})

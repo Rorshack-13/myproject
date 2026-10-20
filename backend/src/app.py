@@ -26,6 +26,10 @@ from src.presentation.security import jwt_auth, requires_role
 
 from src.presentation.robot_routes import robot_state
 
+from src.application.errors import ErrorHub
+from src.infrastructure.fake_canary import FakeCanaryGateway
+from src.presentation.errors_routes import errors_stream, list_errors
+
 
 class TaskIn(Struct):
     title: str
@@ -53,6 +57,7 @@ SCRIPTS_DIR = BASE_DIR / "scripts"
 
 registry = CommandRegistry(load_commands(BASE_DIR / "config" / "commands", SCRIPTS_DIR))
 run_hub = RunHub()
+error_hub = ErrorHub(FakeCanaryGateway())
 run_uc = RunCommandUseCase(
     registry,
     ShellRunner(
@@ -122,7 +127,9 @@ app = Litestar(
         list_commands, 
         run_command,
         commands_status,
-        robot_state
+        robot_state,
+        list_errors,
+        errors_stream,
     ],
     dependencies={
         "session": Provide(provide_session),
@@ -130,9 +137,11 @@ app = Litestar(
         "registry": Provide(lambda: registry, sync_to_thread=False),
         "run_hub": Provide(lambda: run_hub, sync_to_thread=False),
         "run_uc": Provide(lambda: run_uc, sync_to_thread=False),
+        "hub": Provide(lambda: error_hub, sync_to_thread=False),
     },
     on_app_init=[jwt_auth.on_app_init],
-    on_shutdown=[engine.dispose, run_uc.shutdown],
+    on_startup=[error_hub.start],
+    on_shutdown=[engine.dispose, run_uc.shutdown, error_hub.stop],
     cors_config=cors_config,
     debug=settings["app"]["debug"],
 )

@@ -4,5 +4,5 @@ active = true
 
 [commands.demo]
 title = "Демо: три шага"
-active = false
+active = true
 steps = ["step1.sh", "step2.sh", "step3.sh"]
