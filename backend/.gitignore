@@ -1,0 +1,21 @@
+# Python
+*.db
+.venv/
+__pycache__/
+*.py[cod]
+
+# Python tools
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Alembic
+alembic/
