@@ -1,18 +1,9 @@
-import os
-from datetime import UTC, datetime
-from uuid import uuid4
-
-from src.infrastructure.db.models import Base
-
 import logging
-from pathlib import Path
-
-from src.application.commands import CommandRegistry, RunCommandUseCase, RunHub
-from src.infrastructure.commands_config import load_commands
-from src.infrastructure.shell_runner import ShellRunner
-from src.presentation.commands_routes import commands_status, list_commands, run_command
-
+import os
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
 
 from litestar import Litestar, get, post
 from litestar.config.cors import CORSConfig
@@ -21,20 +12,23 @@ from litestar.exceptions import NotFoundException
 from msgspec import Struct
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.application.commands import CommandRegistry, RunCommandUseCase, RunHub
+from src.application.errors import ErrorHub
 from src.application.login import LoginUseCase
 from src.config import settings
 from src.domain.users import User, UserRank, UserRole
 from src.infrastructure.auth import Argon2Hasher
+from src.infrastructure.commands_config import load_commands
 from src.infrastructure.db.engine import SessionFactory, engine
+from src.infrastructure.db.models import Base
 from src.infrastructure.db.users_repo import PostgresUserRepository
-from src.presentation.auth_routes import login, logout, me
-from src.presentation.security import jwt_auth, requires_role
-
-from src.presentation.robot_routes import robot_state
-
-from src.application.errors import ErrorHub
 from src.infrastructure.fake_canary import FakeCanaryGateway
+from src.infrastructure.shell_runner import ShellRunner
+from src.presentation.auth_routes import login, logout, me
+from src.presentation.commands_routes import commands_status, list_commands, run_command
 from src.presentation.errors_routes import errors_stream, list_errors
+from src.presentation.robot_routes import robot_state
+from src.presentation.security import jwt_auth, requires_role
 
 
 class TaskIn(Struct):
@@ -60,9 +54,9 @@ logging.basicConfig(level=logging.INFO)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = BASE_DIR / "scripts"
-BASH_PATH = settings["commands"].get("bash_path", "bash")
-if not Path(BASH_PATH).exists():
-    BASH_PATH = "bash"
+bash_path = settings.bash_path or "bash"
+if not Path(bash_path).exists():
+    bash_path = "bash"
 
 registry = CommandRegistry(load_commands(BASE_DIR / "config" / "commands", SCRIPTS_DIR))
 run_hub = RunHub()
@@ -71,14 +65,14 @@ run_uc = RunCommandUseCase(
     registry,
     ShellRunner(
         SCRIPTS_DIR,
-        settings["commands"]["timeout_seconds"],
-        BASH_PATH,
+        settings.timeout_seconds,
+        bash_path,
     ),
     run_hub,
 )
 
 
-async def provide_session() -> AsyncGenerator[AsyncSession, None]:
+async def provide_session() -> AsyncGenerator[AsyncSession]:
     async with SessionFactory() as session:
         yield session
 
@@ -122,7 +116,7 @@ async def seed_user() -> None:
 
 @get("/")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "app": settings["app"]["name"]}
+    return {"status": "ok", "app": settings.app_name}
 
 
 @get("/tasks", guards=only_commands)
@@ -150,7 +144,7 @@ async def get_task(task_id: int) -> Task:
 
 
 cors_config = CORSConfig(
-    allow_origins=settings["cors"]["allowed_origins"],
+    allow_origins=settings.allowed_origins,
     allow_credentials=True,
 )
 
@@ -183,5 +177,5 @@ app = Litestar(
     #on_startup=[error_hub.start],
     on_shutdown=[engine.dispose, run_uc.shutdown, error_hub.stop],
     cors_config=cors_config,
-    debug=settings["app"]["debug"],
+    debug=settings.debug,
 )

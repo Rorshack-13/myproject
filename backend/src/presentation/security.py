@@ -1,10 +1,12 @@
+
 import os
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
 
 from litestar.connection import ASGIConnection
-from litestar.exceptions import NotAuthorizedException, PermissionDeniedException
+from litestar.datastructures import State
+from litestar.exceptions import PermissionDeniedException
 from litestar.handlers.base import BaseRouteHandler
 from litestar.security.jwt import JWTCookieAuth, Token
 
@@ -18,7 +20,10 @@ class Principal:
     roles: frozenset[UserRole]
 
 
-async def retrieve_principal(token: Token, _: ASGIConnection) -> Principal | None:
+async def retrieve_principal(
+    token: Token,
+    _: ASGIConnection[BaseRouteHandler, Principal, Token, State],
+) -> Principal | None:
     try:
         roles = frozenset(UserRole(r) for r in token.extras.get("roles", []))
         return Principal(id=UUID(token.sub), roles=roles)
@@ -30,21 +35,21 @@ jwt_auth = JWTCookieAuth[Principal](
     retrieve_user_handler=retrieve_principal,
     token_secret=os.environ["JWT_SECRET"],
     key="access_token",
-    default_token_expiration=timedelta(minutes=settings["auth"]["access_ttl_minutes"]),
+    default_token_expiration=timedelta(minutes=settings.access_ttl_minutes),
     exclude=[r"^/$", r"^/auth/login$", r"^/auth/logout$", r"^/schema"],
     samesite="lax",
-    secure=settings["auth"]["cookie_secure"],
+    secure=settings.cookie_secure,
 )
 
 
 def requires_role(*allowed: UserRole):
     allowed_set = frozenset(allowed)
 
-    def guard(connection: ASGIConnection, _: BaseRouteHandler) -> None:
-        user = connection.scope.get("user")
-        if user is None:
-            raise NotAuthorizedException()
-        if not user.roles & allowed_set:
+    def guard(
+        connection: ASGIConnection[BaseRouteHandler, Principal, Token, State],
+        _: BaseRouteHandler,
+    ) -> None:
+        if not connection.user.roles & allowed_set:
             raise PermissionDeniedException("Недостаточно прав")
 
     return guard

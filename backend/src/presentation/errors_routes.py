@@ -2,17 +2,19 @@ from datetime import datetime
 
 from litestar import get, websocket
 from litestar.connection import WebSocket
+from litestar.datastructures import State
 from litestar.exceptions import WebSocketDisconnect
+from litestar.security.jwt import Token
 from msgspec import Struct
 
 from src.application.errors import ErrorHub
 from src.config import settings
 from src.domain.errors import ErrorGroup
 from src.domain.users import UserRole
-from src.presentation.security import requires_role
+from src.presentation.security import Principal, requires_role
 
 only_commands = [requires_role(UserRole.COMMANDS)]
-ALLOWED_ORIGINS = set(settings["cors"]["allowed_origins"])
+ALLOWED_ORIGINS: set[str] = set(settings.allowed_origins)
 
 
 class ErrorGroupOut(Struct):
@@ -38,13 +40,16 @@ def to_out(groups: list[ErrorGroup]) -> list[ErrorGroupOut]:
     ]
 
 
-@get("/errors", guards=only_commands)
+@get("/errors", guards=only_commands)  # pyright: ignore[reportArgumentType]
 async def list_errors(hub: ErrorHub) -> list[ErrorGroupOut]:
     return to_out(hub.snapshot())
 
 
-@websocket("/errors/stream", guards=only_commands)
-async def errors_stream(socket: WebSocket, hub: ErrorHub) -> None:
+@websocket("/errors/stream", guards=only_commands)  # pyright: ignore[reportArgumentType]
+async def errors_stream(
+    socket: WebSocket[Principal, Token, State],
+    hub: ErrorHub,
+) -> None:
     if socket.headers.get("origin") not in ALLOWED_ORIGINS:
         await socket.close(code=1008)
         return

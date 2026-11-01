@@ -17,17 +17,17 @@ class ErrorGateway(Protocol):
 
 class ErrorHub:
     def __init__(self, gateway: ErrorGateway, buffer_size: int = 1000) -> None:
-        self._gateway = gateway
+        self._gateway: ErrorGateway = gateway
         self._buffer: deque[RobotError] = deque(maxlen=buffer_size)
         self._subscribers: set[asyncio.Queue[None]] = set()
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._run())
 
     async def stop(self) -> None:
         if self._task is not None:
-            self._task.cancel()
+            _ = self._task.cancel()
             with suppress(asyncio.CancelledError):
                 await self._task
 

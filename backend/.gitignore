@@ -19,3 +19,12 @@ __pycache__/
 
 # Alembic
 alembic/
+
+# Ruff
+.ruff_cache/
+
+# basedpyright
+.basedpyright/
+
+# VS Code
+.vscode/

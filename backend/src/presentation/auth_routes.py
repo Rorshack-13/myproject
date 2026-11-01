@@ -2,15 +2,15 @@ from typing import Any
 
 from litestar import Request, Response, get, post
 from litestar.exceptions import NotAuthorizedException
-from litestar.security.jwt import Token
 from litestar.middleware.rate_limit import RateLimitConfig
+from litestar.security.jwt import Token
 
 from src.application.login import (
     InvalidCredentials,
     LoginCommand,
     LoginUseCase,
 )
-from src.presentation.schemas import LoginIn, UserOut
+from src.presentation.schemas import LoginIn, MeOut, UserOut
 from src.presentation.security import Principal, jwt_auth
 
 login_limit = RateLimitConfig(rate_limit=("minute", 5))
@@ -33,11 +33,11 @@ async def login(
     )
 
 @get("/auth/me")
-async def me(request: Request[Principal, Token, Any]) -> dict:
-    return {
-        "id": str(request.user.id),
-        "roles": [role.value for role in request.user.roles],
-    }
+async def me(request: Request[Principal, Token, Any]) -> MeOut:
+    return MeOut(
+        id=str(request.user.id),
+        roles=[role.value for role in request.user.roles],
+    )
 
 
 @post("/auth/logout", status_code=204)

@@ -4,7 +4,13 @@ from uuid import uuid4
 import pytest
 
 from src.domain.commands import (
-    Command, CommandRun, InvalidParams, Param, ParamType, RunStatus, StepStatus,
+    Command,
+    CommandRun,
+    InvalidParams,
+    Param,
+    ParamType,
+    RunStatus,
+    StepStatus,
 )
 
 CMD = Command(
@@ -37,9 +43,9 @@ def test_false_boolean_is_omitted():
     {"app_dir": "x", "v": "yes"},
     {"app_dir": "a\nb"},
 ])
-def test_invalid_params(values):
+def test_invalid_params(values: dict[str, object]) -> None:
     with pytest.raises(InvalidParams):
-        CMD.build_args(values)
+        _ = CMD.build_args(values)
 
 
 def test_failure_skips_remaining_steps():

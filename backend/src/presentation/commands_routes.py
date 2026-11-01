@@ -3,18 +3,18 @@ from typing import Annotated, Any
 
 import msgspec
 from litestar import Request, get, post, websocket
-from litestar.connection import WebSocket
+from litestar.connection import ASGIConnection, WebSocket
+from litestar.datastructures import State
 from litestar.exceptions import (
     HTTPException,
     NotFoundException,
+    PermissionDeniedException,
     ValidationException,
     WebSocketDisconnect,
 )
+from litestar.handlers.base import BaseRouteHandler
 from litestar.security.jwt import Token
 from msgspec import Meta, Struct
-from litestar.connection import ASGIConnection
-from litestar.exceptions import PermissionDeniedException
-from litestar.handlers.base import BaseRouteHandler
 
 from src.application.commands import (
     CommandBusy,
@@ -29,11 +29,16 @@ from src.domain.users import UserRole
 from src.presentation.security import Principal, requires_role
 
 only_commands = [requires_role(UserRole.COMMANDS)]
-ALLOWED_ORIGINS = set(settings["cors"]["allowed_origins"])
+ALLOWED_ORIGINS: frozenset[str] = frozenset(settings.allowed_origins)
 
-def require_known_origin(connection: ASGIConnection, _: BaseRouteHandler) -> None:
+
+def require_known_origin(
+    connection: ASGIConnection[BaseRouteHandler, Principal, Token, State],
+    _: BaseRouteHandler,
+) -> None:
     if connection.headers.get("origin") not in ALLOWED_ORIGINS:
         raise PermissionDeniedException("Недопустимый источник запроса")
+
 
 class ParamOut(Struct):
     name: str
@@ -65,7 +70,9 @@ class RunOut(Struct):
 
 
 class RunIn(Struct):
-    params: Annotated[dict[str, Any], Meta(max_length=20)] = msgspec.field(default_factory=dict)
+    params: Annotated[dict[str, Any], Meta(max_length=20)] = msgspec.field(
+        default_factory=dict
+    )
 
 
 def to_run_out(run: CommandRun) -> RunOut:
@@ -87,13 +94,20 @@ async def list_commands(registry: CommandRegistry) -> list[CommandOut]:
             name=c.name,
             title=c.title,
             steps=list(c.step_names),
-            params=[ParamOut(p.name, p.flag, p.type.value, p.required) for p in c.params],
+            params=[
+                ParamOut(p.name, p.flag, p.type.value, p.required)
+                for p in c.params
+            ],
         )
         for c in registry.active()
     ]
 
 
-@post("/commands/{name:str}/run", guards=[*only_commands, require_known_origin], status_code=202)
+@post(
+    "/commands/{name:str}/run",
+    guards=[*only_commands, require_known_origin],  # pyright: ignore[reportArgumentType]
+    status_code=202,
+)
 async def run_command(
     name: str,
     data: RunIn,
@@ -107,13 +121,17 @@ async def run_command(
     except InvalidParams as e:
         raise ValidationException(str(e)) from None
     except CommandBusy:
-        raise HTTPException(status_code=409, detail="Команда уже выполняется") from None
+        raise HTTPException(
+            status_code=409,
+            detail="Команда уже выполняется",
+        ) from None
+
     return to_run_out(run)
 
 
-@websocket("/commands/status", guards=only_commands)
+@websocket("/commands/status", guards=only_commands)  # pyright: ignore[reportArgumentType]
 async def commands_status(
-    socket: WebSocket,
+    socket: WebSocket[Principal, Token, State],
     run_hub: RunHub,
     command: str | None = None,
 ) -> None:
@@ -123,13 +141,16 @@ async def commands_status(
 
     await socket.accept()
     queue = run_hub.subscribe()
+
     try:
         for run in run_hub.snapshot(command):
             await socket.send_json(to_run_out(run))
+
         while True:
             run = await queue.get()
             if command is None or run.command_name == command:
                 await socket.send_json(to_run_out(run))
+
     except WebSocketDisconnect:
         pass
     finally:

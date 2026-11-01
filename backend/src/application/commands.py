@@ -22,7 +22,7 @@ class CommandBusy(Exception):
 class StepFailed(Exception):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
-        self.reason = reason
+        self.reason: str = reason
 
 
 class StepRunner(Protocol):
@@ -31,10 +31,10 @@ class StepRunner(Protocol):
 
 class CommandRegistry:
     def __init__(self, commands: dict[str, Command]) -> None:
-        self._commands = commands
+        self._commands: dict[str, Command] = commands
 
     def get(self, name: str) -> Command | None:
-        command = self._commands.get(name)
+        command: Command | None = self._commands.get(name)
         return command if command is not None and command.active else None
 
     def active(self) -> list[Command]:
@@ -43,7 +43,7 @@ class CommandRegistry:
 
 class RunHub:
     def __init__(self, keep: int = 100) -> None:
-        self._keep = keep
+        self._keep: int = keep
         self._runs: OrderedDict[UUID, CommandRun] = OrderedDict()
         self._subscribers: set[asyncio.Queue[CommandRun]] = set()
 
@@ -79,11 +79,11 @@ class RunHub:
 
 class RunCommandUseCase:
     def __init__(self, registry: CommandRegistry, runner: StepRunner, hub: RunHub) -> None:
-        self._registry = registry
-        self._runner = runner
-        self._hub = hub
-        self._tasks: set[asyncio.Task] = set()
-        self._slots = asyncio.Semaphore(3)
+        self._registry: CommandRegistry = registry
+        self._runner: StepRunner = runner
+        self._hub: RunHub = hub
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._slots: asyncio.Semaphore = asyncio.Semaphore(3)
 
     def start(self, name: str, values: dict[str, object], user_id: UUID) -> CommandRun:
         # Здесь нет await: проверка занятости и регистрация запуска идут без прерываний,
@@ -134,6 +134,9 @@ class RunCommandUseCase:
             self._hub.publish(run)
 
     async def shutdown(self) -> None:
-        for task in list(self._tasks):
-            task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        tasks = list(self._tasks)
+
+        for task in tasks:
+            _ = task.cancel()
+
+        _ = await asyncio.gather(*tasks, return_exceptions=True)

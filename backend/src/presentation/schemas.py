@@ -24,7 +24,7 @@ class UserOut(Struct):
     roles: list[str]
 
     @classmethod
-    def from_user(cls, u: User) -> "UserOut":
+    def from_user(cls, u: User) -> UserOut:
         return cls(
             id=u.id,
             email=u.email,
@@ -35,3 +35,13 @@ class UserOut(Struct):
             updated_at=u.updated_at,
             roles=[r.value for r in u.roles],
         )
+
+class MeOut(Struct):
+    id: str
+    roles: list[str]
+
+class RobotStateOut(Struct):
+    x: float
+    y: float
+    heading: float
+    busy: str | None

@@ -114,7 +114,7 @@ class CommandRun:
     error: str | None = None
 
     @classmethod
-    def create(cls, command: Command, started_by: UUID, now: datetime) -> "CommandRun":
+    def create(cls, command: Command, started_by: UUID, now: datetime) -> CommandRun:
         return cls(
             id=uuid4(),
             command_name=command.name,

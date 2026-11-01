@@ -10,7 +10,13 @@ def err(code: str, level: ErrorLevel, minutes: int = 0) -> RobotError:
 
 
 def test_groups_by_code_and_counts():
-    groups = group_errors([err("A", ErrorLevel.ERR), err("A", ErrorLevel.ERR), err("B", ErrorLevel.ERR)])
+    groups = group_errors(
+    [
+        err("A", ErrorLevel.ERR),
+        err("A", ErrorLevel.ERR),
+        err("B", ErrorLevel.ERR),
+        ]
+    )
     assert {g.code: g.count for g in groups} == {"A": 2, "B": 1}
 
 
