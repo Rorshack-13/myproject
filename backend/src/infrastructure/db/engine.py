@@ -1,9 +1,9 @@
-import os
-
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.config import settings
+
 engine = create_async_engine(
-    os.environ["DATABASE_URL"],
+    settings.database_url,
     pool_pre_ping=True,
 )
 
