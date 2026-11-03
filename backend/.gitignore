@@ -18,13 +18,7 @@ __pycache__/
 *.log
 
 # Alembic
-alembic/
-
-# Ruff
-.ruff_cache/
+alembic/__pycache__/
 
 # basedpyright
 .basedpyright/
-
-# VS Code
-.vscode/

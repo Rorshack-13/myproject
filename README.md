@@ -2,102 +2,130 @@
 
 Backend на Litestar + frontend на Nuxt.
 
-## Запуск проекта
+## Установка на Linux (Debian)
 
-### Backend
+### 1. Установить необходимые инструменты
 
-cd backend
-uv run --env-file .env uvicorn src.app:app
+```bash
+sudo apt update
+sudo apt install -y git curl nodejs npm
+```
 
-sim:
-uv run uvicorn sim.robot_sim:app --host 127.0.0.1 --port 9000
+Установить `uv`:
 
-Backend: http://127.0.0.1:8000
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
-### Frontend
+Перезапустить терминал или обновить PATH:
 
-Во втором терминале:
+```bash
+source "$HOME/.local/bin/env"
+```
 
+Проверить установку:
 
-cd frontend
-npm run dev
+```bash
+git --version
+node --version
+npm --version
+uv --version
+```
 
-Frontend: http://127.0.0.1:3000
+### 2. Получить проект
 
-> `.venv` вручную активировать не нужно — `uv run` использует виртуальное окружение проекта.
+Клонировать оба репозитория в одну папку `myproject`:
 
-## Первый запуск
+```bash
+mkdir myproject
+cd myproject
 
-### Backend
+git clone <URL_BACKEND_REPOSITORY> backend
+git clone <URL_FRONTEND_REPOSITORY> frontend
+```
 
-```powershell
+### 3. Настроить Backend
+
+```bash
 cd backend
 uv sync
 ```
 
-Создать `backend/.env`:
+Создать файл `.env`:
 
 ```env
 JWT_SECRET=ваш_секрет
 ```
 
-### Frontend
+Запуск backend выполняется из корня проекта:
 
-```powershell
-cd frontend
+```bash
+cd ..
+bash run.sh
+```
+
+### 4. Настроить Frontend
+
+В отдельном терминале:
+
+```bash
+cd myproject/frontend
 npm install
 ```
 
-## Git
+Frontend: http://127.0.0.1:3000
+
+Backend: http://127.0.0.1:8000
+
+## Управление симуляцией
+
+Сервер должен быть запущен.
 
 Из корня проекта:
 
-```powershell
-git status
-git add .
-git commit -m "Описание изменений"
-git push
+```bash
+bash simulation.sh status
+bash simulation.sh on
+bash simulation.sh off
 ```
 
-Получить изменения:
+Симуляцию можно включать и выключать без перезапуска backend.
 
-```powershell
+## Обновление проекта
+
+Выполнять отдельно в каждом репозитории:
+
+```bash
+cd backend
+git pull
+
+cd ../frontend
 git pull
 ```
 
-## Полезные команды
+## Проверка Backend
 
-Проверить `.env`:
-
-```powershell
-git check-ignore -v backend/.env
+```bash
+cd backend
+uv run ruff check .
+uv run basedpyright
 ```
 
-Остановить сервер:
+## Остановка проекта
+
+В терминале, где запущен `run.sh`:
 
 ```text
 Ctrl + C
-```
-
-## Документация
-
-Техническое задание и архитектура проекта:
-
-```text
-docs/TZ.md
 ```
 
 ## Важно
 
 Не коммитить и не отправлять:
 
-* `.env`
-* `.venv/`
-* `__pycache__/`
-* секреты, пароли и токены
+- `.env`
+- `.venv/`
+- `__pycache__/`
+- секреты, пароли и токены
 
-linux
-
-sudo apt update
-sudo apt install -y git curl nodejs npm
-curl -LsSf https://astral.sh/uv/install.sh | sh
+Техническое задание и архитектура проекта: `docs/TZ.md`.

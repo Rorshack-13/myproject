@@ -1,4 +1,3 @@
-
 import os
 from dataclasses import dataclass
 from datetime import timedelta
@@ -31,12 +30,28 @@ async def retrieve_principal(
         return None
 
 
+def require_known_origin(
+    connection: ASGIConnection[BaseRouteHandler, Principal, Token, State],
+    _: BaseRouteHandler,
+) -> None:
+    origin = connection.headers.get("origin")
+
+    if origin not in settings.allowed_origins:
+        raise PermissionDeniedException("Недопустимый источник запроса")
+
+
 jwt_auth = JWTCookieAuth[Principal](
     retrieve_user_handler=retrieve_principal,
     token_secret=os.environ["JWT_SECRET"],
     key="access_token",
     default_token_expiration=timedelta(minutes=settings.access_ttl_minutes),
-    exclude=[r"^/$", r"^/auth/login$", r"^/auth/logout$", r"^/schema"],
+    exclude=[
+        r"^/$",
+        r"^/auth/login$",
+        r"^/auth/logout$",
+        r"^/auth/refresh$",
+        r"^/schema",
+    ],
     samesite="lax",
     secure=settings.cookie_secure,
 )

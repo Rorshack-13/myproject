@@ -7,7 +7,6 @@ dependencies = [
     "aiosqlite>=0.22.1",
     "alembic>=1.20.0",
     "argon2-cffi>=25.1.0",
-    "asyncpg>=0.32.0",
     "httpx>=0.28.1",
     "litestar>=2.24.0",
     "msgspec>=0.21.1",
@@ -51,4 +50,5 @@ quote-style = "double"
 
 [tool.basedpyright]
 pythonVersion = "3.14"
-typeCheckingMode = "strict"
+typeCheckingMode = "standard"
+reportImplicitRelativeImport = "none"

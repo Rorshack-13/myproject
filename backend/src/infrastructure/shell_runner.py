@@ -1,3 +1,4 @@
+
 import asyncio
 import logging
 import os
@@ -41,7 +42,7 @@ async def _read_limited(
 
 
 class ShellRunner:
-    def __init__(self, scripts_dir: Path, timeout: float, bash_path: str = "bash") -> None:
+    def __init__(self, scripts_dir: Path, timeout: float, bash_path: str) -> None:
         self._scripts_dir = scripts_dir.resolve()
         self._timeout = timeout
         self._bash = bash_path
@@ -53,19 +54,15 @@ class ShellRunner:
 
         command = (self._bash, path.relative_to(self._scripts_dir).as_posix(), *args)
 
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *command,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=self._scripts_dir,
-                env=_env(),
-                start_new_session=(os.name == "posix"),
-            )
-        except FileNotFoundError:
-            logger.error("bash не найден в PATH")
-            raise StepFailed("bash не найден") from None
+        proc = await asyncio.create_subprocess_exec(
+            *command,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=self._scripts_dir,
+            env=_env(),
+            start_new_session=(os.name == "posix"),
+        )
 
         assert proc.stderr is not None
         stderr_task = asyncio.create_task(_read_limited(proc.stderr))

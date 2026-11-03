@@ -18,6 +18,14 @@ def load_config() -> Settings:
     with CONFIG_PATH.open("rb") as file:
         raw = tomllib.load(file)
 
-    raw["database_url"] = os.environ["DATABASE_URL"]
+    simulation = os.getenv("SIMULATION")
+
+    if simulation is not None:
+        value = simulation.lower()
+
+        if value not in ("true", "false"):
+            raise ValueError("SIMULATION должен быть true или false")
+
+        raw["simulation"] = value == "true"
 
     return msgspec.convert(raw, type=Settings)

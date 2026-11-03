@@ -1,51 +1,48 @@
+import asyncio
 import logging
 import os
+import shutil
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from litestar import Litestar, get, post
+from alembic.config import Config
+from litestar import Litestar, get
 from litestar.config.cors import CORSConfig
 from litestar.di import Provide
-from litestar.exceptions import NotFoundException
-from msgspec import Struct
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from alembic import command
 from src.application.commands import CommandRegistry, RunCommandUseCase, RunHub
+from src.application.create_refresh_session import CreateRefreshSessionUseCase
 from src.application.errors import ErrorHub
 from src.application.login import LoginUseCase
+from src.application.refresh_session import RefreshSessionUseCase
+from src.application.robot_service import RobotService
+from src.application.simulation.fake_canary import FakeCanaryGateway
+from src.application.simulation.manager import SimulationManager
+from src.application.simulation.robot_simulation import RobotSimulation
+from src.application.simulation.step_runner import SimulationStepRunner
+from src.application.simulation.switchable_canary import SwitchableCanaryGateway
+from src.application.simulation.switchable_runner import SwitchableRunner
 from src.config import settings
 from src.domain.users import User, UserRank, UserRole
 from src.infrastructure.auth import Argon2Hasher
 from src.infrastructure.commands_config import load_commands
 from src.infrastructure.db.engine import SessionFactory, engine
-from src.infrastructure.db.models import Base
-from src.infrastructure.db.users_repo import PostgresUserRepository
-from src.infrastructure.fake_canary import FakeCanaryGateway
-from src.infrastructure.shell_runner import ShellRunner
-from src.presentation.auth_routes import login, logout, me
+from src.infrastructure.db.refresh_sessions_repo import SqlRefreshSessionRepository
+from src.infrastructure.db.users_repo import SqlUserRepository
+from src.presentation.auth_routes import login, logout, me, refresh
 from src.presentation.commands_routes import commands_status, list_commands, run_command
 from src.presentation.errors_routes import errors_stream, list_errors
 from src.presentation.robot_routes import robot_state
 from src.presentation.security import jwt_auth, requires_role
-
-
-class TaskIn(Struct):
-    title: str
-
-
-class Task(Struct):
-    id: int
-    title: str
-    done: bool
-
-
-tasks: list[Task] = [
-    Task(id=1, title="Настроить backend", done=True),
-    Task(id=2, title="Настроить frontend", done=False),
-]
-next_id = 3
+from src.presentation.simulation_routes import (
+    disable_simulation,
+    enable_simulation,
+    simulation_status,
+)
 
 hasher = Argon2Hasher()
 only_commands = [requires_role(UserRole.COMMANDS)]
@@ -53,23 +50,60 @@ only_commands = [requires_role(UserRole.COMMANDS)]
 logging.basicConfig(level=logging.INFO)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-SCRIPTS_DIR = BASE_DIR / "scripts"
-bash_path = settings.bash_path or "bash"
-if not Path(bash_path).exists():
-    bash_path = "bash"
 
-registry = CommandRegistry(load_commands(BASE_DIR / "config" / "commands", SCRIPTS_DIR))
-run_hub = RunHub()
-error_hub = ErrorHub(FakeCanaryGateway())
-run_uc = RunCommandUseCase(
-    registry,
-    ShellRunner(
-        SCRIPTS_DIR,
-        settings.timeout_seconds,
-        bash_path,
-    ),
-    run_hub,
+
+def upgrade_database() -> None:
+    alembic_cfg = Config(str(BASE_DIR / "alembic.ini"))
+    alembic_cfg.set_main_option(
+        "script_location",
+        str(BASE_DIR / "alembic"),
+    )
+    command.upgrade(alembic_cfg, "head")
+
+
+async def run_migrations() -> None:
+    try:
+        await asyncio.to_thread(upgrade_database)
+    except Exception:
+        logging.exception("MIGRATIONS: failed")
+        raise
+
+
+SCRIPTS_DIR = BASE_DIR / "scripts"
+
+bash_path = shutil.which(settings.bash_path or "bash")
+
+if bash_path is None:
+    raise RuntimeError(
+        f"Bash не найден. Проверьте настройку bash_path: {settings.bash_path!r}"
+    )
+
+
+registry = CommandRegistry(
+    load_commands(BASE_DIR / "config" / "commands", SCRIPTS_DIR)
 )
+run_hub = RunHub()
+
+simulation_manager = SimulationManager(enabled=settings.simulation)
+
+robot_service = RobotService(
+    RobotSimulation(),
+    simulation_manager,
+)
+
+simulation_runner = SimulationStepRunner(robot_service)
+runner = SwitchableRunner(simulation_manager, simulation_runner)
+
+error_hub = ErrorHub(
+    SwitchableCanaryGateway(
+        simulation_manager,
+        FakeCanaryGateway(),
+    )
+)
+
+logging.info("Simulation mode: %s", simulation_manager.enabled)
+
+run_uc = RunCommandUseCase(registry, runner, run_hub)
 
 
 async def provide_session() -> AsyncGenerator[AsyncSession]:
@@ -79,39 +113,57 @@ async def provide_session() -> AsyncGenerator[AsyncSession]:
 
 def provide_login_uc(session: AsyncSession) -> LoginUseCase:
     return LoginUseCase(
-        users=PostgresUserRepository(session),
+        users=SqlUserRepository(session),
         hasher=hasher,
     )
 
-async def init_db() -> None:
-    # Для SQLite таблиц ещё нет, создаём. На Postgres работает Alembic.
-    if engine.dialect.name != "sqlite":
-        return
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
 
+def provide_create_refresh_session_uc(
+    session: AsyncSession,
+) -> CreateRefreshSessionUseCase:
+    return CreateRefreshSessionUseCase(
+        sessions=SqlRefreshSessionRepository(session),
+        refresh_ttl_days=settings.refresh_ttl_days,
+    )
+
+def provide_refresh_session_uc(
+    session: AsyncSession,
+) -> RefreshSessionUseCase:
+    return RefreshSessionUseCase(
+        sessions=SqlRefreshSessionRepository(session),
+    )
 
 async def seed_user() -> None:
+    if not settings.debug:
+        return
+
     email = os.environ.get("SEED_EMAIL")
     password = os.environ.get("SEED_PASSWORD")
+
     if not email or not password:
         return
+
     email = email.strip().lower()
 
     async with SessionFactory() as session:
-        repo = PostgresUserRepository(session)
+        repo = SqlUserRepository(session)
+
         if await repo.get_by_email(email):
             return
+
         now = datetime.now(UTC)
-        await repo.add(User(
-            id=uuid4(),
-            email=email,
-            password_hash=hasher.hash(password),
-            roles=[UserRole.COMMANDS],
-            rank=UserRank.BASIC,
-            created_at=now,
-            updated_at=now,
-        ))
+
+        await repo.add(
+            User(
+                id=uuid4(),
+                email=email,
+                password_hash=hasher.hash(password),
+                roles=[UserRole.COMMANDS],
+                rank=UserRank.BASIC,
+                created_at=now,
+                updated_at=now,
+            )
+        )
 
 
 @get("/")
@@ -119,50 +171,28 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "app": settings.app_name}
 
 
-@get("/tasks", guards=only_commands)
-async def list_tasks() -> list[Task]:
-    return tasks
-
-
-@post("/tasks", guards=only_commands)
-async def create_task(data: TaskIn) -> Task:
-    global next_id
-
-    task = Task(id=next_id, title=data.title, done=False)
-    tasks.append(task)
-    next_id += 1
-    return task
-
-
-@get("/tasks/{task_id:int}", guards=only_commands)
-async def get_task(task_id: int) -> Task:
-    for task in tasks:
-        if task.id == task_id:
-            return task
-
-    raise NotFoundException(detail=f"Задача с id={task_id} не найдена")
-
-
 cors_config = CORSConfig(
     allow_origins=settings.allowed_origins,
     allow_credentials=True,
 )
 
+
 app = Litestar(
     route_handlers=[
         health,
-        list_tasks,
-        create_task,
-        get_task,
         login,
         logout,
         me,
-        list_commands, 
+        refresh,
+        list_commands,
         run_command,
         commands_status,
         robot_state,
         list_errors,
         errors_stream,
+        simulation_status,
+        enable_simulation,
+        disable_simulation,
     ],
     dependencies={
         "session": Provide(provide_session),
@@ -171,10 +201,25 @@ app = Litestar(
         "run_hub": Provide(lambda: run_hub, sync_to_thread=False),
         "run_uc": Provide(lambda: run_uc, sync_to_thread=False),
         "hub": Provide(lambda: error_hub, sync_to_thread=False),
+        "create_refresh_session_uc": Provide(
+            provide_create_refresh_session_uc,
+            sync_to_thread=False,
+        ),
+        "refresh_session_uc": Provide(
+            provide_refresh_session_uc,
+            sync_to_thread=False,
+        ),
+        "robot_service": Provide(
+            lambda: robot_service,
+            sync_to_thread=False,
+        ),
+        "simulation_manager": Provide(
+            lambda: simulation_manager,
+            sync_to_thread=False,
+        ),
     },
     on_app_init=[jwt_auth.on_app_init],
-    on_startup=[init_db, seed_user, error_hub.start],
-    #on_startup=[error_hub.start],
+    on_startup=[run_migrations, seed_user, error_hub.start],
     on_shutdown=[engine.dispose, run_uc.shutdown, error_hub.stop],
     cors_config=cors_config,
     debug=settings.debug,

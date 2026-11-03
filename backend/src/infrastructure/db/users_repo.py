@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +12,7 @@ class EmailAlreadyExists(Exception):
     """Пользователь с таким email уже существует."""
 
 
-class PostgresUserRepository:
+class SqlUserRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
@@ -58,3 +60,11 @@ class PostgresUserRepository:
             created_at=row.created_at,
             updated_at=row.updated_at,
         )
+
+    async def get_by_id(self, user_id: UUID) -> User | None:
+        result = await self._session.execute(
+            select(UserRow).where(UserRow.id == user_id)
+        )
+        row = result.scalar_one_or_none()
+
+        return self._to_domain(row) if row is not None else None
