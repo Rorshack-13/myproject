@@ -4,7 +4,7 @@
     <h1>Команды</h1>
 
     <RobotView />
-    
+
     <p v-if="!commands?.length">Нет доступных команд</p>
 
     <div v-for="c in commands" :key="c.name" class="card">
@@ -64,8 +64,7 @@ const stepLabels: Record<string, string> = {
   pending: '○', running: '▶', success: '✓', failed: '✗', skipped: '–',
 }
 
-const config = useRuntimeConfig()
-const { data: commands } = await useFetch<Command[]>('/api/commands')
+const { data: commands } = await useAsyncData('commands', () => apiFetch<Command[]>('/api/commands'))
 
 const runs = reactive<Record<string, Run>>({})
 const errors = reactive<Record<string, string>>({})
@@ -108,23 +107,22 @@ async function run(c: Command) {
     if (v !== '' && v !== null && v !== undefined) params[p.name] = v
   }
   try {
-    await $fetch(`/api/commands/${c.name}/run`, { method: 'POST', body: { params } })
+    const started = await apiFetch<Run>(`/api/commands/${c.name}/run`, {
+      method: 'POST',
+      body: { params },
+    })
+    // Не затираем более свежее состояние, которое уже пришло по сокету
+    if (runs[c.name]?.id !== started.id) runs[c.name] = started
   } catch (e: any) {
     errors[c.name] = e?.data?.detail ?? 'Не удалось запустить'
   }
 }
 
-let socket: WebSocket | null = null
-
-onMounted(() => {
-  socket = new WebSocket(`${config.public.wsBase}/commands/status`)
-  socket.onmessage = (event) => {
-    const incoming: Run = JSON.parse(event.data)
-    runs[incoming.command] = incoming
-  }
+const { start } = useSocket<Run>('/commands/status', (incoming) => {
+  runs[incoming.command] = incoming
 })
 
-onBeforeUnmount(() => socket?.close())
+onMounted(start)
 </script>
 
 <style scoped>

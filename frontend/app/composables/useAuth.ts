@@ -5,11 +5,10 @@ interface AuthUser {
 
 export const useAuth = () => {
   const user = useState<AuthUser | null>('auth:user', () => null)
-  const api = import.meta.server ? useRequestFetch() : $fetch
 
   async function fetchMe() {
     try {
-      user.value = await api<AuthUser>('/api/auth/me')
+      user.value = await apiFetch<AuthUser>('/api/auth/me', {}, { redirect: false })
     } catch {
       user.value = null
     }

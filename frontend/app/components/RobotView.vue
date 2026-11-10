@@ -1,4 +1,3 @@
-```vue
 <template>
   <div class="robot">
     <button type="button" @click="toggleAutoUpdate">
@@ -15,7 +14,9 @@
         <polygon points="0,-14 10,10 -10,10" fill="#1976d2" />
       </g>
     </svg>
-    <p v-if="offline" class="off">Робот недоступен (симулятор запущен?)</p>
+
+    <p v-if="autoUpdate && !connected" class="off">Нет соединения с сервером…</p>
+    <p v-else-if="autoUpdate && !enabled" class="off">Симуляция отключена</p>
     <p v-else>
       Курс: {{ state.heading.toFixed(0) }}° · X: {{ state.x.toFixed(2) }} м ·
       Y: {{ state.y.toFixed(2) }} м ·
@@ -25,77 +26,49 @@
 </template>
 
 <script setup lang="ts">
+interface RobotMessage {
+  x: number
+  y: number
+  heading: number
+  busy: string | null
+  enabled: boolean
+}
+
 const SCALE = 40 // пикселей на метр
+const MAX_TRAIL = 2000
 
 const state = reactive({ x: 0, y: 0, heading: 0, busy: null as string | null })
-const offline = ref(false)
+const enabled = ref(true)
 const trail = ref<string[]>([])
 const autoUpdate = ref(true)
 
 const px = computed(() => 200 + state.x * SCALE)
 const py = computed(() => 200 - state.y * SCALE)
 
-let timer: ReturnType<typeof setInterval> | undefined
-let requestInProgress = false
+function onMessage(msg: RobotMessage) {
+  const { enabled: isEnabled, ...robot } = msg
+  Object.assign(state, robot)
+  enabled.value = isEnabled
 
-async function poll() {
-  if (!autoUpdate.value || requestInProgress) return
-
-  requestInProgress = true
-
-  try {
-    const result = await $fetch('/api/robot/state')
-
-    // Если обновление выключили во время запроса,
-    // не обновляем состояние интерфейса.
-    if (!autoUpdate.value) return
-
-    Object.assign(state, result)
-    offline.value = false
-
-    const point = `${px.value.toFixed(1)},${py.value.toFixed(1)}`
-    if (trail.value[trail.value.length - 1] !== point) {
-      trail.value = [...trail.value.slice(-500), point]
-    }
-  } catch {
-    if (autoUpdate.value) {
-      offline.value = true
-    }
-  } finally {
-    requestInProgress = false
+  const point = `${px.value.toFixed(1)},${py.value.toFixed(1)}`
+  if (trail.value[trail.value.length - 1] !== point) {
+    trail.value.push(point)
+    if (trail.value.length > MAX_TRAIL) trail.value.shift()
   }
 }
+
+const { connected, start, stop } = useSocket<RobotMessage>('/robot/stream', onMessage)
 
 function toggleAutoUpdate() {
   autoUpdate.value = !autoUpdate.value
-
-  if (!autoUpdate.value) {
-    if (timer !== undefined) {
-      clearInterval(timer)
-      timer = undefined
-    }
-
-    return
-  }
-
-  void poll()
-  timer = setInterval(() => void poll(), 1000)
+  if (autoUpdate.value) start()
+  else stop()
 }
 
-onMounted(() => {
-  void poll()
-  timer = setInterval(() => void poll(), 1000)
-})
-
-onBeforeUnmount(() => {
-  if (timer !== undefined) {
-    clearInterval(timer)
-  }
-})
+onMounted(start)
 </script>
 
 <style scoped>
 .arena { width: 100%; max-width: 400px; display: block; }
 .off { color: #d32f2f; }
 </style>
-```

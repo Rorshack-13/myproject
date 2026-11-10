@@ -36,7 +36,7 @@
               Кол-во <span v-if="sortBy === 'count'">↓ ✕</span>
             </th>
           </tr>
-        </thead>  
+        </thead>
         <tbody>
           <tr v-for="g in rows" :key="g.code">
             <td class="code">{{ g.code }}</td>
@@ -71,8 +71,7 @@ interface Group {
 
 const levelLabels: Record<Level, string> = { err: 'ERR', warn: 'WARN', info: 'INFO' }
 
-const config = useRuntimeConfig()
-const { data: groups } = await useFetch<Group[]>('/api/errors')
+const { data: groups } = await useAsyncData('errors', () => apiFetch<Group[]>('/api/errors'))
 
 const filter = ref<'all' | Level>('all')
 const sortBy = ref<'level' | 'count'>('level')
@@ -105,16 +104,11 @@ const rows = computed(() => {
   return list
 })
 
-let socket: WebSocket | null = null
-
-onMounted(() => {
-  socket = new WebSocket(`${config.public.wsBase}/errors/stream`)
-  socket.onmessage = (event) => {
-    groups.value = JSON.parse(event.data)
-  }
+const { start } = useSocket<Group[]>('/errors/stream', (data) => {
+  groups.value = data
 })
 
-onBeforeUnmount(() => socket?.close())
+onMounted(start)
 </script>
 
 <style scoped>
