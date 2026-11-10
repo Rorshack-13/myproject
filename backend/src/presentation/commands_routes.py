@@ -27,6 +27,7 @@ from src.config import settings
 from src.domain.commands import CommandRun, InvalidParams
 from src.domain.users import UserRole
 from src.presentation.security import Principal, requires_role
+from src.presentation.ws import pump
 
 only_commands = [requires_role(UserRole.COMMANDS)]
 ALLOWED_ORIGINS: frozenset[str] = frozenset(settings.allowed_origins)
@@ -143,14 +144,14 @@ async def commands_status(
     queue = run_hub.subscribe()
 
     try:
-        for run in run_hub.snapshot(command):
-            await socket.send_json(to_run_out(run))
+        for item in run_hub.snapshot(command):
+            await socket.send_json(to_run_out(item))
 
-        while True:
-            run = await queue.get()
+        async def send(run: CommandRun) -> None:
             if command is None or run.command_name == command:
                 await socket.send_json(to_run_out(run))
 
+        await pump(socket, queue, send)
     except WebSocketDisconnect:
         pass
     finally:

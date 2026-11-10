@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -11,28 +10,36 @@ CREDENTIAL_FILE="$CONFIG_DIR/simulation-credential"
 ACTION="${1:-}"
 
 case "$ACTION" in
-    on)     ENDPOINT="/simulation/enable"; METHOD="POST" ;;
+    on)     ENDPOINT="/simulation/enable";  METHOD="POST" ;;
     off)    ENDPOINT="/simulation/disable"; METHOD="POST" ;;
-    status) ENDPOINT="/simulation/status"; METHOD="GET" ;;
+    status) ENDPOINT="/simulation/status";  METHOD="GET" ;;
     *)
-        echo "Использование: bash simulation.sh [on|off|status]"
+        echo "Использование: bash simulation.sh [on|off|status]" >&2
         exit 1
         ;;
 esac
 
-# Создаём папку для учётных данных
+for tool in curl python3; do
+    command -v "$tool" >/dev/null || { echo "Требуется $tool" >&2; exit 1; }
+done
+
 mkdir -p "$CONFIG_DIR"
 chmod 700 "$CONFIG_DIR"
 
-# Получаем или запрашиваем учётные данные
 if [[ -f "$CREDENTIAL_FILE" ]]; then
     mapfile -t CREDENTIALS < "$CREDENTIAL_FILE"
+    if [[ ${#CREDENTIALS[@]} -lt 2 ]]; then
+        echo "Файл $CREDENTIAL_FILE повреждён, удалите его" >&2
+        exit 1
+    fi
     EMAIL="${CREDENTIALS[0]}"
     PASSWORD="${CREDENTIALS[1]}"
 else
+    [[ -t 0 ]] || { echo "Нет сохранённых данных: запустите в терминале" >&2; exit 1; }
     read -r -p "Email: " EMAIL
     read -r -s -p "Password: " PASSWORD
     echo
+    [[ -n "$EMAIL" && -n "$PASSWORD" ]] || { echo "Пустые данные" >&2; exit 1; }
 
     (
         umask 077
@@ -40,33 +47,31 @@ else
     )
 fi
 
-# Временный файл для cookie
-COOKIE_JAR=$(mktemp)
-trap 'rm -f "$COOKIE_JAR"; unset PASSWORD' EXIT
+COOKIE_JAR="$(mktemp)"
+trap 'rm -f "$COOKIE_JAR"' EXIT
 
-LOGIN_JSON=$(python3 -c \
-    'import json,sys; print(json.dumps({"email":sys.argv[1],"password":sys.argv[2]}))' \
-    "$EMAIL" "$PASSWORD")
-
-unset EMAIL
+# Данные идут через переменные окружения и stdin, а не через argv
+LOGIN_JSON="$(EMAIL="$EMAIL" PASSWORD="$PASSWORD" python3 -c \
+    'import json, os; print(json.dumps({"email": os.environ["EMAIL"], "password": os.environ["PASSWORD"]}))')"
+unset EMAIL PASSWORD CREDENTIALS
 
 echo "Авторизация..."
-
-curl -fsS \
+if ! curl -fsS --max-time 10 \
     -c "$COOKIE_JAR" \
     -H "Origin: $ORIGIN" \
     -H "Content-Type: application/json" \
-    -d "$LOGIN_JSON" \
-    "$BASE_URL/auth/login" > /dev/null
-
-unset LOGIN_JSON PASSWORD
+    --data-binary @- \
+    "$BASE_URL/auth/login" <<<"$LOGIN_JSON" > /dev/null
+then
+    echo "Не удалось войти. Если пароль менялся, удалите $CREDENTIAL_FILE (лимит: 5 входов в минуту)" >&2
+    exit 1
+fi
+unset LOGIN_JSON
 
 echo "Выполняем команду..."
-
-curl -fsS \
+curl -fsS --max-time 10 \
     -b "$COOKIE_JAR" \
     -H "Origin: $ORIGIN" \
     -X "$METHOD" \
     "$BASE_URL$ENDPOINT"
-
 echo

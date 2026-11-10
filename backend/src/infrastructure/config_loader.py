@@ -28,4 +28,8 @@ def load_config() -> Settings:
 
         raw["simulation"] = value == "true"
 
+    bash_path = os.getenv("BASH_PATH")
+    if bash_path:
+        raw["bash_path"] = bash_path
+
     return msgspec.convert(raw, type=Settings)

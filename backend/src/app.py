@@ -33,10 +33,11 @@ from src.infrastructure.commands_config import load_commands
 from src.infrastructure.db.engine import SessionFactory, engine
 from src.infrastructure.db.refresh_sessions_repo import SqlRefreshSessionRepository
 from src.infrastructure.db.users_repo import SqlUserRepository
+from src.infrastructure.shell_runner import ShellRunner
 from src.presentation.auth_routes import login, logout, me, refresh
 from src.presentation.commands_routes import commands_status, list_commands, run_command
 from src.presentation.errors_routes import errors_stream, list_errors
-from src.presentation.robot_routes import robot_state
+from src.presentation.robot_routes import robot_state, robot_stream
 from src.presentation.security import jwt_auth, requires_role
 from src.presentation.simulation_routes import (
     disable_simulation,
@@ -71,11 +72,13 @@ async def run_migrations() -> None:
 
 SCRIPTS_DIR = BASE_DIR / "scripts"
 
-bash_path = shutil.which(settings.bash_path or "bash")
+requested_bash = settings.bash_path or "bash"
+bash_path = shutil.which(requested_bash)
 
 if bash_path is None:
     raise RuntimeError(
-        f"Bash не найден. Проверьте настройку bash_path: {settings.bash_path!r}"
+        f"Bash не найден: {requested_bash!r}. "
+        "Установите bash или задайте BASH_PATH в backend/.env"
     )
 
 
@@ -85,14 +88,15 @@ registry = CommandRegistry(
 run_hub = RunHub()
 
 simulation_manager = SimulationManager(enabled=settings.simulation)
+robot_simulation = RobotSimulation()
+simulation_manager.add_listener(robot_simulation.publish)
+robot_service = RobotService(robot_simulation, simulation_manager)
 
-robot_service = RobotService(
-    RobotSimulation(),
+runner = SwitchableRunner(
     simulation_manager,
+    SimulationStepRunner(robot_service),
+    ShellRunner(SCRIPTS_DIR, settings.timeout_seconds, bash_path, settings.robot_url),
 )
-
-simulation_runner = SimulationStepRunner(robot_service)
-runner = SwitchableRunner(simulation_manager, simulation_runner)
 
 error_hub = ErrorHub(
     SwitchableCanaryGateway(
@@ -188,6 +192,7 @@ app = Litestar(
         run_command,
         commands_status,
         robot_state,
+        robot_stream,
         list_errors,
         errors_stream,
         simulation_status,

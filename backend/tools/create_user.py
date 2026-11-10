@@ -11,9 +11,10 @@ from src.infrastructure.db.users_repo import EmailAlreadyExists, SqlUserReposito
 
 
 class CreateUserArgs(argparse.Namespace):
-    email: str
-    role: str
-    rank: str
+    def __init__(self) -> None:
+        self.email: str
+        self.role: str
+        self.rank: str
 
 
 async def main(email: str, role: UserRole, rank: UserRank) -> None:

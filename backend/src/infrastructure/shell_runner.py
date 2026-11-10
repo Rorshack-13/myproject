@@ -1,4 +1,3 @@
-
 import asyncio
 import logging
 import os
@@ -13,8 +12,10 @@ logger = logging.getLogger(__name__)
 ENV_KEYS = ("PATH", "HOME", "LANG", "TZ", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE")
 
 
-def _env() -> dict[str, str]:
-    return {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
+def _env(robot_url: str) -> dict[str, str]:
+    env = {key: os.environ[key] for key in ENV_KEYS if key in os.environ}
+    env["ROBOT_URL"] = robot_url
+    return env
 
 
 def _kill(proc: asyncio.subprocess.Process) -> None:
@@ -42,10 +43,17 @@ async def _read_limited(
 
 
 class ShellRunner:
-    def __init__(self, scripts_dir: Path, timeout: float, bash_path: str) -> None:
+    def __init__(
+        self,
+        scripts_dir: Path,
+        timeout: float,
+        bash_path: str,
+        robot_url: str,
+    ) -> None:
         self._scripts_dir = scripts_dir.resolve()
         self._timeout = timeout
         self._bash = bash_path
+        self._robot_url = robot_url
 
     async def run(self, script: str, args: Sequence[str]) -> None:
         path = (self._scripts_dir / script).resolve()
@@ -60,7 +68,7 @@ class ShellRunner:
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,
             cwd=self._scripts_dir,
-            env=_env(),
+            env=_env(self._robot_url),
             start_new_session=(os.name == "posix"),
         )
 

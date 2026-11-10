@@ -12,6 +12,7 @@ from src.config import settings
 from src.domain.errors import ErrorGroup
 from src.domain.users import UserRole
 from src.presentation.security import Principal, requires_role
+from src.presentation.ws import pump
 
 only_commands = [requires_role(UserRole.COMMANDS)]
 ALLOWED_ORIGINS: set[str] = set(settings.allowed_origins)
@@ -56,11 +57,14 @@ async def errors_stream(
 
     await socket.accept()
     queue = hub.subscribe()
+
     try:
         await socket.send_json(to_out(hub.snapshot()))
-        while True:
-            await queue.get()
+
+        async def send(_: None) -> None:
             await socket.send_json(to_out(hub.snapshot()))
+
+        await pump(socket, queue, send)
     except WebSocketDisconnect:
         pass
     finally:

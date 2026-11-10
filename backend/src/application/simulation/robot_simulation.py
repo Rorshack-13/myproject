@@ -1,5 +1,6 @@
 import asyncio
 import math
+from contextlib import suppress
 from dataclasses import dataclass, replace
 
 TURN_SPEED = 90.0
@@ -23,6 +24,24 @@ class RobotSimulation:
     def __init__(self) -> None:
         self._state = RobotState()
         self._lock = asyncio.Lock()
+        self._subscribers: set[asyncio.Queue[RobotState]] = set()
+
+    def subscribe(self) -> asyncio.Queue[RobotState]:
+        queue: asyncio.Queue[RobotState] = asyncio.Queue(maxsize=1)
+        self._subscribers.add(queue)
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue[RobotState]) -> None:
+        self._subscribers.discard(queue)
+
+    def publish(self) -> None:
+        snapshot = self.get_state()
+        for queue in self._subscribers:
+            if queue.full():
+                with suppress(asyncio.QueueEmpty):
+                    queue.get_nowait()
+            with suppress(asyncio.QueueFull):
+                queue.put_nowait(snapshot)
 
     def get_state(self) -> RobotState:
         return replace(self._state)
@@ -39,6 +58,7 @@ class RobotSimulation:
 
         async with self._lock:
             self._state.busy = "turn"
+            self.publish()
             try:
                 remaining = angle
 
@@ -47,13 +67,13 @@ class RobotSimulation:
                         min(TURN_SPEED * TICK, abs(remaining)),
                         remaining,
                     )
-                    self._state.heading = (
-                        self._state.heading + delta
-                    ) % 360
+                    self._state.heading = (self._state.heading + delta) % 360
                     remaining -= delta
+                    self.publish()
                     await asyncio.sleep(TICK)
             finally:
                 self._state.busy = None
+                self.publish()
 
         return self.get_state()
 
@@ -65,6 +85,7 @@ class RobotSimulation:
 
         async with self._lock:
             self._state.busy = "move"
+            self.publish()
             try:
                 remaining = distance
 
@@ -77,9 +98,11 @@ class RobotSimulation:
                     self._state.x += delta * math.sin(rad)
                     self._state.y += delta * math.cos(rad)
                     remaining -= delta
+                    self.publish()
                     await asyncio.sleep(TICK)
             finally:
                 self._state.busy = None
+                self.publish()
 
         return self.get_state()
 
@@ -89,5 +112,6 @@ class RobotSimulation:
         self._state.x = 0.0
         self._state.y = 0.0
         self._state.heading = 0.0
+        self.publish()
 
         return self.get_state()

@@ -45,3 +45,11 @@ class RobotStateOut(Struct):
     y: float
     heading: float
     busy: str | None
+
+
+class RobotStreamOut(Struct):
+    x: float
+    y: float
+    heading: float
+    busy: str | None
+    enabled: bool

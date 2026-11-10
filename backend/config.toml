@@ -16,7 +16,6 @@ refresh_ttl_days = 7
 session_idle_minutes = 30
 
 timeout_seconds = 300
-bash_path = "C:/Program Files/Git/bin/bash.exe"
 
 robot_url = "http://127.0.0.1:9000"
 
