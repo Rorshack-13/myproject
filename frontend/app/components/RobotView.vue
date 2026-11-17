@@ -1,12 +1,5 @@
 <template>
   <div class="robot">
-    <button type="button" @click="toggleAutoUpdate">
-      {{ autoUpdate ? 'Выключить автообновление' : 'Включить автообновление' }}
-    </button>
-    <span>
-      {{ autoUpdate ? 'Автообновление включено' : 'Автообновление выключено' }}
-    </span>
-
     <svg viewBox="0 0 400 400" class="arena">
       <rect width="400" height="400" fill="#fafafa" stroke="#ddd" />
       <polyline :points="trail.join(' ')" fill="none" stroke="#90caf9" stroke-width="2" />
@@ -15,8 +8,8 @@
       </g>
     </svg>
 
-    <p v-if="autoUpdate && !connected" class="off">Нет соединения с сервером…</p>
-    <p v-else-if="autoUpdate && !enabled" class="off">Симуляция отключена</p>
+    <p v-if="!connected" class="off">Нет соединения с сервером…</p>
+    <p v-else-if="!enabled" class="off">Симуляция отключена</p>
     <p v-else>
       Курс: {{ state.heading.toFixed(0) }}° · X: {{ state.x.toFixed(2) }} м ·
       Y: {{ state.y.toFixed(2) }} м ·
@@ -40,7 +33,6 @@ const MAX_TRAIL = 2000
 const state = reactive({ x: 0, y: 0, heading: 0, busy: null as string | null })
 const enabled = ref(true)
 const trail = ref<string[]>([])
-const autoUpdate = ref(true)
 
 const px = computed(() => 200 + state.x * SCALE)
 const py = computed(() => 200 - state.y * SCALE)
@@ -57,13 +49,7 @@ function onMessage(msg: RobotMessage) {
   }
 }
 
-const { connected, start, stop } = useSocket<RobotMessage>('/robot/stream', onMessage)
-
-function toggleAutoUpdate() {
-  autoUpdate.value = !autoUpdate.value
-  if (autoUpdate.value) start()
-  else stop()
-}
+const { connected, start } = useSocket<RobotMessage>('/robot/stream', onMessage)
 
 onMounted(start)
 </script>
