@@ -55,6 +55,6 @@ onMounted(start)
 </script>
 
 <style scoped>
-.arena { width: 100%; max-width: 400px; display: block; }
+.arena { width: 100%; max-width: 700px; display: block; }
 .off { color: #d32f2f; }
 </style>

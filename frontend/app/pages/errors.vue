@@ -1,6 +1,5 @@
 <template>
   <div class="wrap">
-    <p><NuxtLink to="/">На главную</NuxtLink></p>
 
     <div class="card">
       <div class="head">
@@ -9,16 +8,10 @@
       </div>
 
       <div class="toolbar">
-        <div class="tabs">
-          <button
-            v-for="t in tabs"
-            :key="t.key"
-            :class="{ active: filter === t.key }"
-            @click="filter = t.key"
-          >
-            {{ t.label }} <span class="num">{{ t.count }}</span>
-          </button>
-        </div>
+        <NSegmentedControl
+          :data="tabs"
+          v-model="filter"
+        />
         <input v-model="query" class="search" placeholder="Код, система, текст..." />
       </div>
 
@@ -47,7 +40,17 @@
             <td class="right count" :class="{ crit: g.level === 'err' }">{{ g.count }}</td>
           </tr>
           <tr v-if="!rows.length">
-            <td colspan="6" class="empty">Ничего не найдено</td>
+            <td colspan="6">
+              <NAlert 
+                title="Ничего не найдено"
+                icon="lucide:triangle-alert"
+                color="orange"
+              />
+              <NEmpty
+              title="Нет данных"
+              variant="soft"
+               />
+            </td>
           </tr>
         </tbody>
       </table>
@@ -56,7 +59,11 @@
 </template>
 
 <script setup lang="ts">
+import type { SegmentedControlItem } from 'nuance-ui/components'
+
 definePageMeta({ roles: ['commands'] })
+
+useHead({title: "Ошибки"})
 
 type Level = 'err' | 'warn' | 'info'
 
@@ -69,9 +76,14 @@ interface Group {
   last_message: string
 }
 
+interface State {
+  enabled: boolean
+  groups: Group[]
+}
+
 const levelLabels: Record<Level, string> = { err: 'ERR', warn: 'WARN', info: 'INFO' }
 
-const { data: groups } = await useAsyncData('errors', () => apiFetch<Group[]>('/api/errors'))
+const { data: state } = useWebSocket<string>('ws://127.0.0.1:8000/errors/stream')
 
 const filter = ref<'all' | Level>('all')
 const sortBy = ref<'level' | 'count'>('level')
@@ -81,15 +93,19 @@ function toggleSort(key: 'level' | 'count') {
   sortBy.value = sortBy.value === key ? 'level' : key
 }
 
-const all = computed(() => groups.value ?? [])
+const all = computed(() => {
+  const value = state.value ?? "{}"
+  return (JSON.parse(value) as State)?.groups || []
+})
+watchEffect(() => console.log(all.value))
 const countOf = (l: Level) => all.value.filter(g => g.level === l).length
 const critical = computed(() => countOf('err'))
 
-const tabs = computed(() => [
-  { key: 'all' as const, label: 'Все', count: all.value.length },
-  { key: 'err' as const, label: 'Ошибки', count: countOf('err') },
-  { key: 'warn' as const, label: 'Предупр.', count: countOf('warn') },
-  { key: 'info' as const, label: 'Инфо', count: countOf('info') },
+const tabs = computed<SegmentedControlItem[]>(() => [
+  { value: 'all', label: `Все ${all.value.length}` },
+  { value: 'err', label: `Ошибки ${countOf('err')}` },
+  { value: 'warn', label:  `Предупреждение ${countOf('warn')}` },
+  { value: 'info', label: `Инфо ${countOf('info')}` },
 ])
 
 const rows = computed(() => {
@@ -104,11 +120,6 @@ const rows = computed(() => {
   return list
 })
 
-const { start } = useSocket<Group[]>('/errors/stream', (data) => {
-  groups.value = data
-})
-
-onMounted(start)
 </script>
 
 <style scoped>

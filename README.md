@@ -63,6 +63,8 @@ JWT_SECRET=ваш_секрет
 cd ..
 bash run.sh
 ```
+uv run litestar --app src.app:app run
+
 
 ### 4. Настроить Frontend
 

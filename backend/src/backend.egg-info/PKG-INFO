@@ -1,0 +1,16 @@
+Metadata-Version: 2.4
+Name: backend
+Version: 0.1.0
+Summary: Backend для мониторинга ошибок и управления роботом
+Requires-Python: >=3.14
+Requires-Dist: aiosqlite>=0.22.1
+Requires-Dist: alembic>=1.20.0
+Requires-Dist: argon2-cffi>=25.1.0
+Requires-Dist: httpx>=0.28.1
+Requires-Dist: litestar>=2.24.0
+Requires-Dist: msgspec>=0.21.1
+Requires-Dist: pyjwt>=2.15.1
+Requires-Dist: python-dotenv>=1.2.4
+Requires-Dist: sqlalchemy[asyncio]>=2.1.4
+Requires-Dist: uvicorn>=0.53.0
+Requires-Dist: websockets>=17.2

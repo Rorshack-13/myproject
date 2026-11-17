@@ -61,3 +61,10 @@ class ErrorHub:
 
     def snapshot(self) -> list[ErrorGroup]:
         return group_errors(self._buffer)
+    
+    def clear(self) -> None:
+        self._buffer.clear()
+
+        for queue in self._subscribers:
+            with suppress(asyncio.QueueFull):
+                queue.put_nowait(None)
