@@ -53,6 +53,8 @@
 <script setup lang="ts">
 definePageMeta({ roles: ['commands'] })
 
+useHead({ title: 'Команды' })
+
 interface Param { name: string; flag: string; type: 'string' | 'number' | 'boolean'; required: boolean }
 interface Command { name: string; title: string; steps: string[]; params: Param[] }
 interface Step { name: string; status: string }

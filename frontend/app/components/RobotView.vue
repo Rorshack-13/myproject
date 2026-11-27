@@ -1,5 +1,5 @@
 <template>
-  <div class="robot">
+  <NStack gap="xs">
     <svg viewBox="0 0 400 400" class="arena">
       <rect width="400" height="400" fill="#fafafa" stroke="#ddd" />
       <polyline :points="trail.join(' ')" fill="none" stroke="#90caf9" stroke-width="2" />
@@ -8,14 +8,17 @@
       </g>
     </svg>
 
-    <p v-if="!connected" class="off">Нет соединения с сервером…</p>
-    <p v-else-if="!enabled" class="off">Симуляция отключена</p>
-    <p v-else>
-      Курс: {{ state.heading.toFixed(0) }}° · X: {{ state.x.toFixed(2) }} м ·
-      Y: {{ state.y.toFixed(2) }} м ·
-      {{ state.busy ? 'выполняет: ' + state.busy : 'свободен' }}
-    </p>
-  </div>
+    <NAlert v-if="!connected" color="red" title="Нет соединения с сервером…" />
+    <NAlert v-else-if="!enabled" color="orange" title="Симуляция отключена" />
+    <NGroup v-else gap="xs">
+      <NBadge variant="light">Курс: {{ state.heading.toFixed(0) }}°</NBadge>
+      <NBadge variant="light">X: {{ state.x.toFixed(2) }} м</NBadge>
+      <NBadge variant="light">Y: {{ state.y.toFixed(2) }} м</NBadge>
+      <NBadge :color="state.busy ? 'blue' : 'green'">
+        {{ state.busy ? 'выполняет: ' + state.busy : 'свободен' }}
+      </NBadge>
+    </NGroup>
+  </NStack>
 </template>
 
 <script setup lang="ts">
@@ -56,5 +59,4 @@ onMounted(start)
 
 <style scoped>
 .arena { width: 100%; max-width: 700px; display: block; }
-.off { color: #d32f2f; }
 </style>

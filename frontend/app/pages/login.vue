@@ -1,17 +1,54 @@
 <template>
-  <div style="font-family: sans-serif; max-width: 320px; margin: 40px auto;">
-    <h1>Вход</h1>
-    <form @submit.prevent="submit">
-      <input v-model="email" type="email" placeholder="Email" required /><br />
-      <input v-model="password" type="password" placeholder="Пароль" required /><br />
-      <button type="submit" :disabled="loading">Войти</button>
-    </form>
-    <p v-if="error" style="color: red">{{ error }}</p>
+  <div class="page">
+    <div class="theme">
+      <NThemeToggle />
+    </div>
+
+    <NCard with-border class="card">
+      <form @submit.prevent="submit">
+        <NStack gap="md">
+          <NStack gap="xs" align="center">
+            <div class="logo">
+              <Icon name="lucide:bot" size="32" />
+            </div>
+            <NTitle order="2">Мой проект</NTitle>
+            <NText>Войдите, чтобы управлять роботом</NText>
+          </NStack>
+
+          <NEmailInput
+            v-model="email"
+            label="Email"
+            placeholder="you@example.com"
+            autocomplete="username"
+            required
+          />
+          <NPasswordInput
+            v-model="password"
+            label="Пароль"
+            placeholder="Ваш пароль"
+            autocomplete="current-password"
+            required
+          />
+
+          <NAlert
+            v-if="error"
+            color="red"
+            icon="lucide:circle-alert"
+            :title="error"
+          />
+
+          <NButton type="submit" class="submit" :loading="loading">
+            Войти
+          </NButton>
+        </NStack>
+      </form>
+    </NCard>
   </div>
 </template>
 
 <script setup lang="ts">
 definePageMeta({ public: true })
+useHead({ title: 'Вход' })
 
 const { login } = useAuth()
 const email = ref('')
@@ -32,3 +69,38 @@ async function submit() {
   }
 }
 </script>
+
+<style scoped>
+.page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-md);
+}
+
+.theme {
+  position: fixed;
+  top: var(--spacing-md);
+  right: var(--spacing-md);
+}
+
+.card {
+  width: 100%;
+  max-width: 380px;
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--color-primary-light, rgba(25, 118, 210, 0.12));
+  color: var(--color-primary-filled, #1976d2);
+}
+
+.submit {
+  width: 100%;
+}
+</style>
